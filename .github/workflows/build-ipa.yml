@@ -1,0 +1,49 @@
+name: Build unsigned IPA (v1.0.7)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Check out v1.0.7
+        uses: actions/checkout@v4
+        with:
+          ref: v1.0.7
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (unsigned)
+        run: |
+          xcodebuild build \
+            -project Reloc.xcodeproj \
+            -scheme Reloc \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package unsigned IPA
+        run: |
+          rm -rf build/Payload && mkdir -p build/Payload
+          ditto build/DerivedData/Build/Products/Release-iphoneos/Reloc.app build/Payload/Reloc.app
+          (cd build && zip -qr Reloc-unsigned.ipa Payload)
+          ls -lh build/Reloc-unsigned.ipa
+      - name: Publish release on fork
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-v1.0.7
+          name: Reloc v1.0.7 (unsigned IPA)
+          body: |
+            Unsigned IPA built from upstream tag v1.0.7 via GitHub Actions.
+            No MFi credentials included; sign it yourself before installing.
+          files: build/Reloc-unsigned.ipa
+          fail_on_unmatched_files: true
